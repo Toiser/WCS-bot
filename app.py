@@ -972,8 +972,11 @@ def health():
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
+
+# Ensure DB tables exist (runs on import for Gunicorn too)
+init_db()
+
 if __name__ == "__main__":
-    init_db()
     port = int(os.getenv("PORT", 5000))
     logger.info("✅ Workcenter WhatsApp Bot starting on port %d", port)
     app.run(host="0.0.0.0", port=port, debug=False)
