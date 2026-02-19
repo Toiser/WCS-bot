@@ -85,12 +85,33 @@ def _get_gcal_service():
     if _gcal_service is not None:
         return _gcal_service
 
+    import base64
+    import json
+    import tempfile
+
     creds_path = GOOGLE_CREDS_FILE
     if not os.path.isabs(creds_path):
         creds_path = os.path.join(os.path.dirname(__file__), creds_path)
 
-    if not os.path.exists(creds_path):
-        logger.warning("[GCal] Credentials file not found at %s — calendar disabled", creds_path)
+    # 1. Try file
+    if os.path.exists(creds_path):
+        final_creds_path = creds_path
+    # 2. Try env var (base64)
+    elif os.getenv("GOOGLE_CREDENTIALS_BASE64"):
+        try:
+            decoded_json = base64.b64decode(os.getenv("GOOGLE_CREDENTIALS_BASE64")).decode("utf-8")
+            # Create a temp file for the library to use
+            # We use a named temp file that persists so we can pass its path
+            tfile = tempfile.NamedTemporaryFile(mode="w+", delete=False, suffix=".json")
+            tfile.write(decoded_json)
+            tfile.close()
+            final_creds_path = tfile.name
+            logger.info("[GCal] Using credentials from GOOGLE_CREDENTIALS_BASE64")
+        except Exception as e:
+            logger.error("[GCal] Failed to decode base64 credentials: %s", e)
+            return None
+    else:
+        logger.warning("[GCal] No credentials found (file or env var) — calendar disabled")
         return None
 
     try:
@@ -102,7 +123,7 @@ def _get_gcal_service():
             "https://www.googleapis.com/auth/spreadsheets.readonly",
         ]
         credentials = service_account.Credentials.from_service_account_file(
-            creds_path, scopes=SCOPES
+            final_creds_path, scopes=SCOPES
         )
         _gcal_service = build("calendar", "v3", credentials=credentials, cache_discovery=False)
         # Store credentials for Sheets too
